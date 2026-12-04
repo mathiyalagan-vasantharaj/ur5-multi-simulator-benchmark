@@ -13,6 +13,7 @@
 - **Images:**
   - `robotics-ur5-bench` (`e47513df961b`) for MuJoCo and PyBullet;
   - `robotics-ros-jazzy-gazebo` (`c03e3ef6f9a6`) for Gazebo, through the gz-sim Python API with no ROS in the loop.
+- **Image availability (2026-12-05):** `c03e3ef6f9a6` was removed from the reference machine when ROS 2 Jazzy was dropped there; rebuild it from `robotics-dev-environments` tag `v0.1.0` (`scripts/build-jazzy.sh`). Gazebo runs now use `robotics-gazebo-harmonic` (same gz-sim 8 series, no ROS). `e47513df961b` is kept locally as `robotics-ur5-bench:20261204`.
 
 ## Results (`experiments/raw_data/validation_joint_tracking_*.json`)
 
