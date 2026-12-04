@@ -1,0 +1,33 @@
+{
+  "timestamp_utc": "2026-12-04T22:44:00+00:00",
+  "simulator": "gazebo gz-sim 8.15.0 (DART)",
+  "image_id": "sha256:c03e3ef6f9a6ce8e0c32b1babda5520ca337223726eadc890b167d680830c1b9",
+  "git_commit": "dd17bcda97f2d9c8432a7556ff4c197b4132fb72",
+  "config": "experiments/configurations/validation_joint_tracking.yaml",
+  "python": "3.12.3",
+  "joints": [
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint"
+  ],
+  "steps": 3000,
+  "sim_time_s": 3.0,
+  "wall_time_s": 6.7969,
+  "real_time_factor": 0.44,
+  "step_wall_time_s": 2.18,
+  "step_real_time_factor": 1.38,
+  "rms_tracking_error_rad": [
+    0.000393,
+    9.9e-05,
+    8.3e-05,
+    0.000167,
+    0.001405,
+    5.5e-05
+  ],
+  "max_tracking_error_rad": 0.002389,
+  "final_error_rad": 0.0,
+  "moving_mass_kg": 17.0489
+}
