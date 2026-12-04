@@ -1,4 +1,7 @@
-"""PyBullet adapter: torque control with default joint motors disabled, DIRECT (headless) mode."""
+"""PyBullet adapter: torque control with default joint motors disabled, DIRECT (headless) mode.
+
+Robot self-collision is off (PyBullet default without URDF_USE_SELF_COLLISION); the robot collides with scene bodies.
+"""
 from __future__ import annotations
 
 from importlib.metadata import version as pkg_version
@@ -7,12 +10,13 @@ import numpy as np
 import pybullet as p
 
 from common.adapter import JointInfo, SimulatorAdapter
+from common.scene import Scene
 
 
 class PyBulletAdapter(SimulatorAdapter):
     name = "pybullet"
 
-    def load_robot(self, urdf_path: str, timestep: float) -> None:
+    def load_robot(self, urdf_path: str, timestep: float, scene: Scene | None = None) -> None:
         self.cid = p.connect(p.DIRECT)
         p.setGravity(0, 0, -9.81, physicsClientId=self.cid)
         p.setTimeStep(timestep, physicsClientId=self.cid)
@@ -29,6 +33,29 @@ class PyBulletAdapter(SimulatorAdapter):
         p.setJointMotorControlArray(self.robot, self.idx, p.VELOCITY_CONTROL, forces=[0.0] * len(self.idx),
                                     physicsClientId=self.cid)
         self.t = 0.0
+        self._tau = [0.0] * len(self.idx)
+        self.scene, self.bodies = scene, {}
+        if scene is None:
+            return
+        for j in range(-1, n):
+            p.changeDynamics(self.robot, j, lateralFriction=0.8, physicsClientId=self.cid)
+        for b in scene.bodies:
+            if b.shape == "box":
+                kw = {"halfExtents": [s / 2 for s in b.size]}
+            elif b.shape == "sphere":
+                kw = {"radius": b.size[0]}
+            else:
+                kw = {"radius": b.size[0], "height": b.size[1]}
+            shape = {"box": p.GEOM_BOX, "sphere": p.GEOM_SPHERE, "cylinder": p.GEOM_CYLINDER}[b.shape]
+            col = p.createCollisionShape(shape, physicsClientId=self.cid, **kw)
+            kwv = dict(kw)
+            if b.shape == "cylinder":
+                kwv["length"] = kwv.pop("height")
+            vis = p.createVisualShape(shape, rgbaColor=list(b.rgba), physicsClientId=self.cid, **kwv)
+            w, x, y, z = b.quat
+            bid = p.createMultiBody(b.mass, col, vis, list(b.pos), [x, y, z, w], physicsClientId=self.cid)
+            p.changeDynamics(bid, -1, lateralFriction=b.friction, physicsClientId=self.cid)
+            self.bodies[b.name] = bid
 
     def joints(self) -> list[JointInfo]:
         return [JointInfo(i[1].decode(), float(i[8]), float(i[9])) for i in self.info if i[0] in self.idx]
@@ -62,12 +89,33 @@ class PyBulletAdapter(SimulatorAdapter):
                                                    physicsClientId=self.cid))
 
     def apply_torques(self, tau: np.ndarray) -> None:
-        p.setJointMotorControlArray(self.robot, self.idx, p.TORQUE_CONTROL, forces=tau.tolist(),
-                                    physicsClientId=self.cid)
+        # PyBullet applies a TORQUE_CONTROL command for one stepSimulation only; step() re-sends it so the torque
+        # persists until changed, as in the other simulators.
+        self._tau = np.concatenate([tau, np.zeros(len(self.idx) - len(tau))]).tolist()
 
     def step(self) -> None:
+        p.setJointMotorControlArray(self.robot, self.idx, p.TORQUE_CONTROL, forces=self._tau,
+                                    physicsClientId=self.cid)
         p.stepSimulation(physicsClientId=self.cid)
         self.t += self.dt
+
+    # ------------------------------------------------------------ scene bodies
+    def body_pose(self, name: str):
+        pos, (x, y, z, w) = p.getBasePositionAndOrientation(self.bodies[name], physicsClientId=self.cid)
+        return np.array(pos), np.array([w, x, y, z])
+
+    def set_body_pose(self, name: str, pos, quat, lin_vel=(0.0, 0.0, 0.0)) -> None:
+        w, x, y, z = quat
+        p.resetBasePositionAndOrientation(self.bodies[name], list(pos), [x, y, z, w], physicsClientId=self.cid)
+        p.resetBaseVelocity(self.bodies[name], list(lin_vel), [0, 0, 0], physicsClientId=self.cid)
+
+    def render(self, camera: str) -> np.ndarray:
+        c = next(c for c in self.scene.cameras if c.name == camera)
+        view = p.computeViewMatrix(c.pos, c.target, c.up, physicsClientId=self.cid)
+        proj = p.computeProjectionMatrixFOV(c.fovy_deg, c.width / c.height, 0.05, 10.0, physicsClientId=self.cid)
+        _, _, rgba, _, _ = p.getCameraImage(c.width, c.height, view, proj, renderer=p.ER_TINY_RENDERER,
+                                            physicsClientId=self.cid)
+        return np.reshape(np.array(rgba, dtype=np.uint8), (c.height, c.width, 4))[:, :, :3].copy()
 
     @property
     def sim_time(self) -> float:
