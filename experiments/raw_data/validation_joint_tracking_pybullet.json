@@ -1,8 +1,8 @@
 {
-  "timestamp_utc": "2026-12-04T22:27:34+00:00",
+  "timestamp_utc": "2026-12-04T22:43:52+00:00",
   "simulator": "pybullet 3.2.7",
   "image_id": "sha256:e47513df961b613a52d0ab3fd7c548a8e4cfe713e6bf490304b78ca096f984a8",
-  "git_commit": "35f07b4ee223a6535285978064274f860f7d62ce",
+  "git_commit": "dd17bcda97f2d9c8432a7556ff4c197b4132fb72",
   "config": "experiments/configurations/validation_joint_tracking.yaml",
   "python": "3.11.18",
   "joints": [
@@ -15,8 +15,10 @@
   ],
   "steps": 3000,
   "sim_time_s": 3.0,
-  "wall_time_s": 0.1076,
-  "real_time_factor": 27.89,
+  "wall_time_s": 0.0946,
+  "real_time_factor": 31.72,
+  "step_wall_time_s": 0.023,
+  "step_real_time_factor": 130.65,
   "rms_tracking_error_rad": [
     0.000393,
     9.9e-05,

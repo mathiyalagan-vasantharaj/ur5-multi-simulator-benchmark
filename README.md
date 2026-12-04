@@ -4,9 +4,9 @@ Benchmark of a **UR5** robot arm performing six manipulation tasks in several ph
 
 | Simulator | Runtime | Status |
 |---|---|---|
-| Gazebo Harmonic (ROS 2 Jazzy, ros2_control, MoveIt 2) | Docker | planned |
-| MuJoCo 3.17 | Docker (Python 3.11) | planned |
-| PyBullet 3.2.7 | Docker (Python 3.11) | planned |
+| Gazebo Harmonic 8.15 (gz-sim Python API, DART; ROS 2 Jazzy image) | Docker | adapter validated |
+| MuJoCo 3.17 | Docker (Python 3.11) | adapter validated |
+| PyBullet 3.2.7 | Docker (Python 3.11) | adapter validated |
 | Isaac Sim | host, optional | optional |
 
 ## Tasks
@@ -41,9 +41,11 @@ tests/           unit and integration tests
 
 Environments (Docker images) come from the companion repository `robotics-dev-environments`.
 
-## Running (MuJoCo and PyBullet)
+## Running
 
-Images come from `robotics-dev-environments` (`./scripts/build-python-sims.sh`). `robotics-ur5-bench` contains both simulators and pytest.
+Images come from `robotics-dev-environments`: `./scripts/build-python-sims.sh` builds `robotics-ur5-bench` (MuJoCo, PyBullet, pytest); `./scripts/build-jazzy.sh` builds `robotics-ros-jazzy-gazebo` (Gazebo Harmonic, Python bindings, pytest).
+
+MuJoCo and PyBullet:
 
 ```bash
 IMG=robotics-ur5-bench:latest
@@ -53,7 +55,19 @@ docker run --rm --network none -v "$PWD":/workspace \
                 && python3 -m experiments.run_joint_tracking --simulator pybullet'
 ```
 
-**Validation experiment** (`experiments/configurations/validation_joint_tracking.yaml`): the same UR5 model, controller (PD + each simulator's own gravity/Coriolis compensation), trajectory and 1 ms timestep in every simulator. It checks that the simulators are set up equivalently before the six tasks are implemented.
+Gazebo (the ROS pytest plugins must be disabled; Gazebo's tests and run need no network):
+
+```bash
+IMG=robotics-ros-jazzy-gazebo:latest
+docker run --rm --network none -v "$PWD":/workspace -w /workspace -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+  -e ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) -e GIT_COMMIT=$(git rev-parse HEAD) \
+  $IMG bash -c 'source /opt/ros/jazzy/setup.bash && python3 -m pytest -q \
+                && python3 -m experiments.run_joint_tracking --simulator gazebo'
+```
+
+Tests that need a simulator missing from the current image are skipped; every simulator is compared with the same URDF reference (`common/dynamics.py`), so equivalence holds across images.
+
+**Validation experiment** (`experiments/configurations/validation_joint_tracking.yaml`): the same UR5 model, controller (PD + gravity/Coriolis compensation: the simulator's own for MuJoCo and PyBullet, the shared URDF dynamics for Gazebo), trajectory and 1 ms timestep in every simulator. It checks that the simulators are set up equivalently before the six tasks are implemented. Result: all three agree to round-off; see [`reports/validation/joint-tracking.md`](reports/validation/joint-tracking.md).
 
 ## Robot model
 

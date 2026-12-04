@@ -11,4 +11,7 @@ def make_adapter(name: str) -> SimulatorAdapter:
     if name == "pybullet":
         from simulators.pybullet.adapter import PyBulletAdapter
         return PyBulletAdapter()
+    if name == "gazebo":
+        from simulators.gazebo.adapter import GazeboAdapter
+        return GazeboAdapter()
     raise ValueError(f"unknown simulator: {name}")
