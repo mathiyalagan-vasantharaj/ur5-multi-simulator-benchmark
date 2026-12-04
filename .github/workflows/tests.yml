@@ -20,21 +20,23 @@ jobs:
 
   gazebo:
     runs-on: ubuntu-24.04
-    container: ros:jazzy-ros-base
-    env:
-      PYTEST_DISABLE_PLUGIN_AUTOLOAD: "1"  # ROS's launch_testing plugin breaks plain test collection
+    container: ubuntu:22.04
     steps:
-      - name: Install Gazebo Harmonic (gz-sim 8, Python bindings) and test tools
+      - name: Install Gazebo Harmonic (gz-sim 8 Python bindings, OSRF packages) and test tools
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git git-lfs \
-            ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor \
-            python3-numpy python3-yaml python3-pytest
+          apt-get install -y --no-install-recommends ca-certificates curl gnupg git git-lfs
+          curl -fsSL https://packages.osrfoundation.org/gazebo.gpg -o /usr/share/keyrings/pkgs-osrf-archive-keyring.gpg
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/pkgs-osrf-archive-keyring.gpg] http://packages.osrfoundation.org/gazebo/ubuntu-stable jammy main" > /etc/apt/sources.list.d/gazebo-stable.list
+          apt-get update
+          apt-get install -y --no-install-recommends python3-gz-sim8 gz-sim8-cli libgz-sim8-plugins \
+            libgz-physics7-dartsim gz-tools2 libsdformat14 python3-numpy python3-yaml python3-pytest
+          d=/usr/lib/x86_64-linux-gnu/gz-physics-7/engine-plugins
+          ln -sf libgz-physics7-dartsim-plugin.so.7 $d/libgz-physics-dartsim-plugin.so
       - uses: actions/checkout@v4
         with:
           lfs: true
       - name: Run tests
-        shell: bash
-        run: |
-          source /opt/ros/jazzy/setup.bash
-          python3 -m pytest -q -rs
+        env:
+          GZ_IP: "127.0.0.1"
+        run: python3 -m pytest -q -rs

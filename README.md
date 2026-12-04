@@ -4,7 +4,7 @@ Benchmark of a **UR5** robot arm performing six manipulation tasks in several ph
 
 | Simulator | Runtime | Status |
 |---|---|---|
-| Gazebo Harmonic 8.15 (gz-sim Python API, DART; ROS 2 Jazzy image) | Docker | adapter validated |
+| Gazebo Harmonic 8.15 (gz-sim Python API, DART; Ubuntu 22.04 image, no ROS) | Docker | adapter validated |
 | MuJoCo 3.17 | Docker (Python 3.11) | adapter validated |
 | PyBullet 3.2.7 | Docker (Python 3.11) | adapter validated |
 | Isaac Sim | host, optional | optional |
@@ -43,7 +43,7 @@ Environments (Docker images) come from the companion repository `robotics-dev-en
 
 ## Running
 
-Images come from `robotics-dev-environments`: `./scripts/build-python-sims.sh` builds `robotics-ur5-bench` (MuJoCo, PyBullet, pytest); `./scripts/build-jazzy.sh` builds `robotics-ros-jazzy-gazebo` (Gazebo Harmonic, Python bindings, pytest).
+Images come from `robotics-dev-environments`: `./scripts/build-python-sims.sh` builds `robotics-ur5-bench` (MuJoCo, PyBullet, pytest); the same script builds `robotics-gazebo-harmonic` (Gazebo Harmonic Python bindings, pytest; no ROS).
 
 MuJoCo and PyBullet:
 
@@ -55,14 +55,13 @@ docker run --rm --network none -v "$PWD":/workspace \
                 && python3 -m experiments.run_joint_tracking --simulator pybullet'
 ```
 
-Gazebo (the ROS pytest plugins must be disabled; Gazebo's tests and run need no network):
+Gazebo (Python API, no ROS in the loop):
 
 ```bash
-IMG=robotics-ros-jazzy-gazebo:latest
-docker run --rm --network none -v "$PWD":/workspace -w /workspace -e PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+IMG=robotics-gazebo-harmonic:latest
+docker run --rm --network none -v "$PWD":/workspace -w /workspace \
   -e ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) -e GIT_COMMIT=$(git rev-parse HEAD) \
-  $IMG bash -c 'source /opt/ros/jazzy/setup.bash && python3 -m pytest -q \
-                && python3 -m experiments.run_joint_tracking --simulator gazebo'
+  $IMG bash -c 'python3 -m pytest -q && python3 -m experiments.run_joint_tracking --simulator gazebo'
 ```
 
 Tests that need a simulator missing from the current image are skipped; every simulator is compared with the same URDF reference (`common/dynamics.py`), so equivalence holds across images.
