@@ -16,10 +16,12 @@ from pathlib import Path
 import numpy as np
 os.environ.setdefault("GZ_IP", "127.0.0.1")  # transport stays local (also works with --network none)
 
-from gz.sim8 import Joint, Model, TestFixture, World, world_entity  # noqa: E402
+import gz.math7 as gzm  # noqa: E402  (also registers Pose3d for the gz.sim8 bindings)
+from gz.sim8 import Joint, Link, Model, TestFixture, World, world_entity  # noqa: E402
 
 from common.adapter import JointInfo, SimulatorAdapter  # noqa: E402
 from common.dynamics import UrdfDynamics  # noqa: E402
+from common.scene import Scene, inertia, quat_to_mat, mat_to_rpy  # noqa: E402
 
 _WORLD = """<?xml version="1.0"?>
 <sdf version="1.9">
@@ -36,10 +38,37 @@ _WORLD = """<?xml version="1.0"?>
 """
 
 
+_SURFACE = ("<surface><friction><ode><mu>{mu}</mu><mu2>{mu}</mu2></ode></friction></surface>")
+
+
+def _geometry(shape, size) -> str:
+    if shape == "box":
+        return f"<box><size>{size[0]} {size[1]} {size[2]}</size></box>"
+    if shape == "sphere":
+        return f"<sphere><radius>{size[0]}</radius></sphere>"
+    return f"<cylinder><radius>{size[0]}</radius><length>{size[1]}</length></cylinder>"
+
+
+def _body_sdf(b) -> str:
+    roll, pitch, yaw = mat_to_rpy(quat_to_mat(b.quat))
+    geom = _geometry(b.shape, b.size)
+    rgba = " ".join(map(str, b.rgba))
+    inertial = ""
+    if not b.static:
+        ixx, iyy, izz = inertia(b.shape, b.mass, b.size)
+        inertial = (f"<inertial><mass>{b.mass}</mass><inertia><ixx>{ixx}</ixx><iyy>{iyy}</iyy><izz>{izz}</izz>"
+                    "<ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>")
+    return (f"<model name='{b.name}'><static>{str(b.static).lower()}</static>"
+            f"<pose>{b.pos[0]} {b.pos[1]} {b.pos[2]} {roll} {pitch} {yaw}</pose><link name='link'>{inertial}"
+            f"<collision name='c'><geometry>{geom}</geometry>{_SURFACE.format(mu=b.friction)}</collision>"
+            f"<visual name='v'><geometry>{geom}</geometry><material><diffuse>{rgba}</diffuse></material></visual>"
+            "</link></model>")
+
+
 class GazeboAdapter(SimulatorAdapter):
     name = "gazebo"
 
-    def load_robot(self, urdf_path: str, timestep: float) -> None:
+    def load_robot(self, urdf_path: str, timestep: float, scene: Scene | None = None) -> None:
         path = Path(urdf_path).resolve()
         sdf = subprocess.run(["gz", "sdf", "-p", str(path)], check=True, capture_output=True, text=True).stdout
         model = ET.fromstring(sdf).find("model")
@@ -47,9 +76,15 @@ class GazeboAdapter(SimulatorAdapter):
             uri.text = (path.parent / uri.text).as_uri()
         ET.SubElement(model, "self_collide").text = "false"
         self._sdf_model = model
+        self.scene = scene
+        extra = ""
+        if scene is not None:
+            for col in model.iter("collision"):
+                col.append(ET.fromstring(_SURFACE.format(mu=0.8)))
+            extra = "".join(_body_sdf(b) for b in scene.bodies)
         self._tmp = tempfile.TemporaryDirectory(prefix="robotics-gz-")
         world_file = Path(self._tmp.name) / "world.sdf"
-        world_file.write_text(_WORLD.format(dt=timestep, model=ET.tostring(model, encoding="unicode")))
+        world_file.write_text(_WORLD.format(dt=timestep, model=ET.tostring(model, encoding="unicode") + extra))
         self.dt = timestep
         self.dyn = UrdfDynamics(str(path))
         self.names = self.dyn.actuated
@@ -58,6 +93,8 @@ class GazeboAdapter(SimulatorAdapter):
         self._reset_to: np.ndarray | None = None
         self._t, self._t0 = 0.0, 0.0
         self._joints = None
+        self._poses: dict = {}
+        self._pose_cmds: dict = {}
         fixture = TestFixture(str(world_file))
         fixture.on_pre_update(self._pre)
         fixture.on_post_update(self._post)
@@ -77,6 +114,13 @@ class GazeboAdapter(SimulatorAdapter):
 
     def _pre(self, info, ecm):
         self._ensure_joints(ecm)
+        for name, (pos, quat, vel) in self._pose_cmds.items():
+            model = Model(World(world_entity(ecm)).model_by_name(ecm, name))
+            model.set_world_pose_cmd(ecm, gzm.Pose3d(gzm.Vector3d(*pos), gzm.Quaterniond(*quat)))
+            link = Link(model.canonical_link(ecm))
+            link.set_linear_velocity(ecm, gzm.Vector3d(*vel))
+            link.set_angular_velocity(ecm, gzm.Vector3d(0, 0, 0))
+        self._pose_cmds = {}
         if self._reset_to is not None:
             for j, q in zip(self._joints, self._reset_to):
                 j.reset_position(ecm, [float(q)])
@@ -94,6 +138,16 @@ class GazeboAdapter(SimulatorAdapter):
             self._q = np.array([v[0] for v in q])
             self._qd = np.array([v[0] for v in qd])
         self._t = info.sim_time.total_seconds()
+        if self.scene is not None:
+            world = World(world_entity(ecm))
+            for b in self.scene.bodies:
+                if b.static:
+                    continue
+                pose = Link(Model(world.model_by_name(ecm, b.name)).canonical_link(ecm)).world_pose(ecm)
+                if pose is not None:
+                    q = pose.rot()
+                    self._poses[b.name] = (np.array([pose.pos().x(), pose.pos().y(), pose.pos().z()]),
+                                           np.array([q.w(), q.x(), q.y(), q.z()]))
 
     def joints(self) -> list[JointInfo]:
         out = []
@@ -127,6 +181,21 @@ class GazeboAdapter(SimulatorAdapter):
 
     def step(self) -> None:
         self._server.run(True, 1, False)
+
+    # ------------------------------------------------------------ scene bodies
+    def body_pose(self, name: str):
+        if name in self._poses:
+            return self._poses[name][0].copy(), self._poses[name][1].copy()
+        b = self.scene.body(name)
+        return np.array(b.pos, float), np.array(b.quat, float)
+
+    def set_body_pose(self, name: str, pos, quat, lin_vel=(0.0, 0.0, 0.0)) -> None:
+        self._pose_cmds[name] = (tuple(map(float, pos)), tuple(map(float, quat)), tuple(map(float, lin_vel)))
+        self._poses[name] = (np.array(pos, float), np.array(quat, float))
+
+    def render(self, camera: str) -> np.ndarray:
+        raise NotImplementedError("Gazebo camera sensors need gz-rendering (OGRE 2) with an OpenGL/EGL context; "
+                                  "not available in the headless benchmark image")
 
     @property
     def sim_time(self) -> float:
