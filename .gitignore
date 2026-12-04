@@ -32,3 +32,6 @@ id_ed25519*
 *.pt
 # Slide decks (may contain other people's personal data)
 *.pptx
+
+# Generated robot collision hulls are part of the model (tools/generate_collision_hulls.py)
+!models/ur5/collision_hulls.npz
