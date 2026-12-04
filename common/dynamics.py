@@ -93,42 +93,75 @@ class UrdfDynamics:
     def moving_mass(self) -> float:
         return float(sum(self.inertial[k][0] for k in self.moving_links))
 
+    def link_poses(self, q: np.ndarray) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+        """World pose (rotation matrix, position) of every link frame."""
+        R, p = {self.root: np.eye(3)}, {self.root: np.zeros(3)}
+        for name, par, ch, xyz, r, axis, moving in self.order:
+            p[ch] = p[par] + R[par] @ xyz
+            R[ch] = R[par] @ r @ (_axis_angle(axis, q[self.index[name]]) if moving else np.eye(3))
+        return {k: (R[k], p[k]) for k in R}
+
+    def _prepare(self):
+        """Integer-indexed copies of the tree for the fast recursion (built once)."""
+        links = [self.root] + [e[2] for e in self.order]
+        ix = {k: n for n, k in enumerate(links)}
+        self._par = [ix[e[1]] for e in self.order]
+        self._xyz = [e[3] for e in self.order]
+        self._r = [e[4] for e in self.order]
+        self._axis = [e[5] for e in self.order]
+        self._dof = [self.index[e[0]] if e[6] else -1 for e in self.order]
+        self._skew = [np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]) for a in self._axis]
+        inert = [self.inertial.get(k, (0.0, np.zeros(3), np.zeros((3, 3)))) for k in links]
+        self._m = np.array([v[0] for v in inert])
+        self._com = [v[1] for v in inert]
+        self._I = [v[2] for v in inert]
+        self._nl = len(links)
+
     def rnea(self, q: np.ndarray, qd: np.ndarray, qdd: np.ndarray) -> np.ndarray:
         """Joint torques for (q, qd, qdd); gravity is included as a base acceleration of -g."""
-        R = {self.root: np.eye(3)}
-        p = {self.root: np.zeros(3)}
-        w = {self.root: np.zeros(3)}
-        dw = {self.root: np.zeros(3)}
-        dv = {self.root: -self.gravity}  # acceleration of each link frame origin
-        z, F, N, c = {}, {}, {}, {}
-        for name, par, ch, xyz, r, axis, moving in self.order:
-            Rj = R[par] @ r
-            p[ch] = p[par] + R[par] @ xyz
-            d = p[ch] - p[par]
-            dv[ch] = dv[par] + np.cross(dw[par], d) + np.cross(w[par], np.cross(w[par], d))
-            if moving:
-                k = self.index[name]
-                z[ch] = Rj @ axis
-                R[ch] = Rj @ _axis_angle(axis, q[k])
-                w[ch] = w[par] + z[ch] * qd[k]
-                dw[ch] = dw[par] + z[ch] * qdd[k] + np.cross(w[par], z[ch] * qd[k])
+        if not hasattr(self, "_par"):
+            self._prepare()
+        n = self._nl
+        R = [None] * n
+        p = np.zeros((n, 3))
+        w = np.zeros((n, 3))
+        dw = np.zeros((n, 3))
+        dv = np.zeros((n, 3))
+        z = np.zeros((n, 3))
+        R[0] = np.eye(3)
+        dv[0] = -self.gravity
+        cross = np.cross
+        for k in range(1, n):
+            a, d = self._par[k - 1], self._dof[k - 1]
+            Ra = R[a]
+            p[k] = p[a] + Ra @ self._xyz[k - 1]
+            dd = p[k] - p[a]
+            dv[k] = dv[a] + cross(dw[a], dd) + cross(w[a], cross(w[a], dd))
+            Rj = Ra @ self._r[k - 1]
+            if d >= 0:
+                K = self._skew[k - 1]
+                s, c = np.sin(q[d]), np.cos(q[d])
+                R[k] = Rj @ (np.eye(3) + s * K + (1 - c) * (K @ K))
+                z[k] = Rj @ self._axis[k - 1]
+                w[k] = w[a] + z[k] * qd[d]
+                dw[k] = dw[a] + z[k] * qdd[d] + cross(w[a], z[k] * qd[d])
             else:
-                R[ch], w[ch], dw[ch] = Rj, w[par], dw[par]
-        for link in R:
-            m, com, inertia = self.inertial.get(link, (0.0, np.zeros(3), np.zeros((3, 3))))
-            c[link] = R[link] @ com
-            a_c = dv[link] + np.cross(dw[link], c[link]) + np.cross(w[link], np.cross(w[link], c[link]))
-            iw = R[link] @ inertia @ R[link].T
-            F[link] = m * a_c
-            N[link] = iw @ dw[link] + np.cross(w[link], iw @ w[link])
-        f = {k: v.copy() for k, v in F.items()}
-        n = {k: N[k] + np.cross(c[k], F[k]) for k in F}  # moments about each link frame origin
+                R[k], w[k], dw[k] = Rj, w[a], dw[a]
+        f = np.zeros((n, 3))
+        nm = np.zeros((n, 3))
+        for k in range(n):
+            c = R[k] @ self._com[k]
+            ac = dv[k] + cross(dw[k], c) + cross(w[k], cross(w[k], c))
+            iw = R[k] @ self._I[k] @ R[k].T
+            f[k] = self._m[k] * ac
+            nm[k] = iw @ dw[k] + cross(w[k], iw @ w[k]) + cross(c, f[k])
         tau = np.zeros(len(self.actuated))
-        for name, par, ch, _, _, _, moving in reversed(self.order):
-            if moving:
-                tau[self.index[name]] = z[ch] @ n[ch]
-            f[par] = f[par] + f[ch]
-            n[par] = n[par] + n[ch] + np.cross(p[ch] - p[par], f[ch])
+        for k in range(n - 1, 0, -1):
+            a, d = self._par[k - 1], self._dof[k - 1]
+            if d >= 0:
+                tau[d] = z[k] @ nm[k]
+            f[a] += f[k]
+            nm[a] += nm[k] + cross(p[k] - p[a], f[k])
         return tau
 
     def bias(self, q: np.ndarray, qd: np.ndarray) -> np.ndarray:
