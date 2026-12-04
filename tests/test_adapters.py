@@ -2,8 +2,9 @@
 import numpy as np
 import pytest
 
+from common.dynamics import UrdfDynamics
 from simulators.registry import make_adapter
-from tests.conftest import SIMULATORS, URDF
+from tests.conftest import URDF
 
 UR5_JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
               "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
@@ -31,20 +32,15 @@ def test_static_hold_with_gravity_compensation(simulator):
     sim.close()
 
 
-@pytest.mark.skipif(len(SIMULATORS) < 2, reason="needs both MuJoCo and PyBullet in this environment")
-def test_models_equivalent():
-    sims = {}
-    for s in SIMULATORS:
-        sims[s] = make_adapter(s)
-        sims[s].load_robot(URDF, 0.001)
-    a, b = sims["mujoco"], sims["pybullet"]
-    for ja, jb in zip(a.joints(), b.joints()):
-        assert ja.name == jb.name
-        assert ja.lower == pytest.approx(jb.lower, abs=1e-6) and ja.upper == pytest.approx(jb.upper, abs=1e-6)
-    assert a.moving_mass() == pytest.approx(b.moving_mass(), rel=1e-6)
+def test_model_matches_urdf_reference(simulator):
+    """Each simulator against the same URDF reference, so equivalence holds transitively across images."""
+    ref = UrdfDynamics(URDF)
+    sim = make_adapter(simulator)
+    sim.load_robot(URDF, 0.001)
+    for j in sim.joints():
+        assert (j.lower, j.upper) == pytest.approx(ref.limits[j.name], abs=1e-9)
+    assert sim.moving_mass() == pytest.approx(ref.moving_mass(), rel=1e-6)
     q = np.array([0.3, -1.0, 1.2, -0.8, -1.3, 0.2])
-    a.reset(q)
-    b.reset(q)
-    np.testing.assert_allclose(a.bias_torques(), b.bias_torques(), rtol=1e-3, atol=1e-3)
-    for s in sims.values():
-        s.close()
+    sim.reset(q)
+    np.testing.assert_allclose(sim.bias_torques(), ref.bias(q, np.zeros(6)), atol=1e-6)
+    sim.close()
