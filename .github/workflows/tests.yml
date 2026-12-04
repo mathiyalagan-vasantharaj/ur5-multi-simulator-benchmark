@@ -1,0 +1,19 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  pytest:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned simulators
+        run: pip install mujoco==3.17.0 pybullet==3.2.7 numpy pyyaml pytest
+      - name: Run tests
+        run: python -m pytest -q

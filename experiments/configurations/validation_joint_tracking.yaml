@@ -1,0 +1,15 @@
+# Cross-simulator validation: identical UR5 model, controller, trajectory and timestep.
+# Not one of the six benchmark tasks; it checks that the simulators are set up equivalently.
+experiment: validation_joint_tracking
+robot_urdf: models/ur5/ur5.urdf
+timestep_s: 0.001
+move_duration_s: 2.0
+hold_duration_s: 1.0
+q_start: [0.0, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+q_goal:  [0.8, -1.0, 1.0, -1.2, -1.0, 0.6]
+# Gains: same closed-loop bandwidth for every joint, wn = 2*pi*8 rad/s, critically damped,
+# scaled by the joint-space inertia diagonal M_ii at q_start (from the model):
+#   M_ii = [0.872663, 2.086679, 0.708532, 0.018186, 0.003837, 0.000132] kg m^2
+#   kp = wn^2 * M_ii, kd = 2 * wn * M_ii  (explicit-integration stable at 1 ms: kd*dt/M = 0.1)
+kp: [2204.886, 5272.243, 1790.191, 45.95, 9.696, 0.334]
+kd: [87.7296, 209.7759, 71.2295, 1.8283, 0.3858, 0.0133]

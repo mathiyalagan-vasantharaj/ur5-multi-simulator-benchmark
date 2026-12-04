@@ -41,6 +41,24 @@ tests/           unit and integration tests
 
 Environments (Docker images) come from the companion repository `robotics-dev-environments`.
 
+## Running (MuJoCo and PyBullet)
+
+Images come from `robotics-dev-environments` (`./scripts/build-python-sims.sh`). `robotics-ur5-bench` contains both simulators and pytest.
+
+```bash
+IMG=robotics-ur5-bench:latest
+docker run --rm --network none -v "$PWD":/workspace \
+  -e ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) -e GIT_COMMIT=$(git rev-parse HEAD) \
+  $IMG bash -c 'python3 -m pytest -q && python3 -m experiments.run_joint_tracking --simulator mujoco \
+                && python3 -m experiments.run_joint_tracking --simulator pybullet'
+```
+
+**Validation experiment** (`experiments/configurations/validation_joint_tracking.yaml`): the same UR5 model, controller (PD + each simulator's own gravity/Coriolis compensation), trajectory and 1 ms timestep in every simulator. It checks that the simulators are set up equivalently before the six tasks are implemented.
+
+## Robot model
+
+`models/ur5/` holds one UR5 URDF generated from the official `ur_description` package (see `models/ur5/SOURCE.md`). All simulators load this file; nobody hand-edits a per-simulator copy.
+
 ## Reporting rule
 
 Only results produced by committed code and configs are reported; every result records the simulator version, image ID and config file.
