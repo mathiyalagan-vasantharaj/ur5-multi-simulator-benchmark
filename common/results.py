@@ -24,7 +24,7 @@ def write_run(out_dir: Path, stem: str, header: list[str], rows: list[list[float
     out_dir.mkdir(parents=True, exist_ok=True)
     csv_path, json_path = out_dir / f"{stem}.csv", out_dir / f"{stem}.json"
     with csv_path.open("w", newline="") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(header)
         w.writerows(rows)
     json_path.write_text(json.dumps(summary, indent=2) + "\n")
