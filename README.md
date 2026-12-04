@@ -9,6 +9,11 @@ Benchmark of a **UR5** robot arm performing six manipulation tasks in several ph
 | PyBullet 3.2.7 | Docker (Python 3.11) | adapter validated |
 | Isaac Sim | host, optional | optional |
 
+## Status (2026-12-05)
+
+- **On `main`:** simulator adapters for MuJoCo, PyBullet and Gazebo, shared dynamics, and a validated joint-tracking experiment ([report](reports/validation/joint-tracking.md)).
+- **On branch `feature/six-tasks` (work in progress, paused):** scene and collision infrastructure, Task 5 reproducing the original optimised path, and draft implementations of Tasks 1, 3 and 4 (single trials only). Tasks 2 and 6 are not implemented yet. No multi-trial results have been published.
+
 ## Tasks
 
 | # | Task |
