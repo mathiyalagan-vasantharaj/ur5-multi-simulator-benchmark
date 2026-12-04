@@ -13,7 +13,7 @@ import numpy as np
 
 from common.collision import RobotCollisionModel
 from common.scene import Body, Scene
-from tasks.framework import ARM, DT, CTRL_EVERY, Plan, Runner
+from tasks.framework import Plan, Runner
 
 NAME = "task_05_path_planned_pick_and_place"
 PARAMS = {
@@ -82,6 +82,14 @@ def plan(urdf: str, p=PARAMS) -> dict:
     best = sorted(cands, key=key)[0]
     return {"direct": direct, "best": {**best[0], "waypoints": best[1]}, "best_keyframes": best[2],
             "candidates_evaluated": len(cands)}
+
+
+def prepare(urdf: str) -> dict:
+    return plan(urdf)
+
+
+def context_summary(ctx: dict) -> dict:
+    return {"direct": ctx["direct"], "best": ctx["best"], "candidates_evaluated": ctx["candidates_evaluated"]}
 
 
 def scene_for(kin, p=PARAMS) -> tuple[Scene, dict]:
@@ -158,6 +166,3 @@ def run_trial(simulator: str, urdf: str, trial: int, plan_result: dict, p=PARAMS
     run.sim.close()
     return m
 
-
-JOINTS = ARM
-_ = (DT, CTRL_EVERY)
