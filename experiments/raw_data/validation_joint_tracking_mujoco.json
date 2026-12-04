@@ -1,0 +1,31 @@
+{
+  "timestamp_utc": "2026-12-04T22:27:33+00:00",
+  "simulator": "mujoco 3.17.0",
+  "image_id": "sha256:e47513df961b613a52d0ab3fd7c548a8e4cfe713e6bf490304b78ca096f984a8",
+  "git_commit": "35f07b4ee223a6535285978064274f860f7d62ce",
+  "config": "experiments/configurations/validation_joint_tracking.yaml",
+  "python": "3.11.18",
+  "joints": [
+    "shoulder_pan_joint",
+    "shoulder_lift_joint",
+    "elbow_joint",
+    "wrist_1_joint",
+    "wrist_2_joint",
+    "wrist_3_joint"
+  ],
+  "steps": 3000,
+  "sim_time_s": 3.0,
+  "wall_time_s": 0.0778,
+  "real_time_factor": 38.58,
+  "rms_tracking_error_rad": [
+    0.000393,
+    9.9e-05,
+    8.3e-05,
+    0.000167,
+    0.001405,
+    5.5e-05
+  ],
+  "max_tracking_error_rad": 0.002389,
+  "final_error_rad": 0.0,
+  "moving_mass_kg": 17.0489
+}
