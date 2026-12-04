@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+# ROS / colcon
+build/
+install/
+log/
+# Secrets: never commit
+.ssh/
+id_rsa*
+id_ed25519*
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+.netrc
+.git-credentials
+# Large or binary experiment output: keep outside Git, reference by path + checksum
+*.db3
+*.mcap
+*.bag
+*.mp4
+*.webm
+*.mkv
+*.npz
+*.h5
+*.pth
+*.pt
+# Slide decks (may contain other people's personal data)
+*.pptx
