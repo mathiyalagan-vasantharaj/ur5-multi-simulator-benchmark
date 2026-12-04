@@ -65,7 +65,7 @@ def run(simulator: str, config_path: Path) -> tuple[list[str], list[list[float]]
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--simulator", required=True, choices=["mujoco", "pybullet"])
+    ap.add_argument("--simulator", required=True, choices=["mujoco", "pybullet", "gazebo"])
     ap.add_argument("--config", default=str(ROOT / "experiments/configurations/validation_joint_tracking.yaml"))
     ap.add_argument("--out", default=str(ROOT / "experiments/raw_data"))
     a = ap.parse_args()
