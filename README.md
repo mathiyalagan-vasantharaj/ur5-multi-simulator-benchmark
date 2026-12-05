@@ -48,7 +48,7 @@ Environments (Docker images) come from the companion repository `robotics-dev-en
 
 ## Running
 
-Images come from `robotics-dev-environments` (project-specific extras next to its two main environments): `scripts/build.sh ur5-benchmark gazebo-python` builds `robotics-ur5-bench` (Python 3.11, the pinned MuJoCo 3.17.0 / PyBullet 3.2.7 / pytest set of `requirements.lock`) and `robotics-gazebo-harmonic` (Gazebo Harmonic Python bindings, pytest; no ROS). For interactive MuJoCo/PyBullet work with ROS 2, use `robotics-humble`; benchmark results are produced with `robotics-ur5-bench` for reproducibility.
+Run locally inside the `robotics-humble` environment of `robotics-dev-environments` (MuJoCo 3.17.0 and PyBullet 3.2.7 are installed there; `px4-sitl` has the Gazebo Harmonic Python API). The dedicated `robotics-ur5-bench` / `robotics-gazebo-harmonic` images were retired; CI (`.github/workflows`) installs the pinned simulators itself and remains the reference for reproducing the published results (Python 3.11, numpy 2).
 
 MuJoCo and PyBullet:
 
