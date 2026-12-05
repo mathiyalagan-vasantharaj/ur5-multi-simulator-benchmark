@@ -48,26 +48,32 @@ Environments (Docker images) come from the companion repository `robotics-dev-en
 
 ## Running
 
-Run locally inside the `robotics-humble` environment of `robotics-dev-environments` (MuJoCo 3.17.0 and PyBullet 3.2.7 are installed there; `px4-sitl` has the Gazebo Harmonic Python API). The dedicated `robotics-ur5-bench` / `robotics-gazebo-harmonic` images were retired; CI (`.github/workflows`) installs the pinned simulators itself and remains the reference for reproducing the published results (Python 3.11, numpy 2).
+The benchmark runs in the two environments from `robotics-dev-environments` (this repository is mounted at
+`/workspace/ur5-multi-simulator-benchmark` in both): `robotics-humble` has MuJoCo, PyBullet and pytest; `px4-sitl`
+has the Gazebo Harmonic Python bindings and pytest. Run from the repository folder on the host:
 
-MuJoCo and PyBullet:
-
-```bash
-IMG=robotics-ur5-bench:latest
-docker run --rm --network none -v "$PWD":/workspace \
-  -e ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) -e GIT_COMMIT=$(git rev-parse HEAD) \
-  $IMG bash -c 'python3 -m pytest -q && python3 -m experiments.run_joint_tracking --simulator mujoco \
-                && python3 -m experiments.run_joint_tracking --simulator pybullet'
-```
-
-Gazebo (Python API, no ROS in the loop):
+MuJoCo and PyBullet (`robotics-humble`):
 
 ```bash
-IMG=robotics-gazebo-harmonic:latest
-docker run --rm --network none -v "$PWD":/workspace -w /workspace \
-  -e ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) -e GIT_COMMIT=$(git rev-parse HEAD) \
-  $IMG bash -c 'python3 -m pytest -q && python3 -m experiments.run_joint_tracking --simulator gazebo'
+IMG=robotics-humble:latest
+~/robotics-humble/run.sh start
+~/robotics-humble/run.sh exec env ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) GIT_COMMIT=$(git rev-parse HEAD) \
+  bash -c 'cd /workspace/ur5-multi-simulator-benchmark && python3 -m pytest -q \
+           && python3 -m experiments.run_joint_tracking --simulator mujoco \
+           && python3 -m experiments.run_joint_tracking --simulator pybullet'
 ```
+
+Gazebo (Python API, no ROS in the loop; `px4-sitl`):
+
+```bash
+IMG=px4-sitl:latest
+~/px4-sitl/run.sh start
+~/px4-sitl/run.sh exec env ROBOTICS_IMAGE_ID=$(docker image inspect -f '{{.Id}}' $IMG) GIT_COMMIT=$(git rev-parse HEAD) \
+  bash -c 'cd /workspace/ur5-multi-simulator-benchmark && python3 -m pytest -q \
+           && python3 -m experiments.run_joint_tracking --simulator gazebo'
+```
+
+Interactive alternative: `robotics` (or `px4`), then `cd /workspace/ur5-multi-simulator-benchmark`.
 
 Tests that need a simulator missing from the current image are skipped; every simulator is compared with the same URDF reference (`common/dynamics.py`), so equivalence holds across images.
 
