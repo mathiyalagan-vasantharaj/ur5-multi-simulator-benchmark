@@ -48,7 +48,7 @@ Environments (Docker images) come from the companion repository `robotics-dev-en
 
 ## Running
 
-Images come from `robotics-dev-environments`: `./scripts/build-python-sims.sh` builds `robotics-ur5-bench` (MuJoCo, PyBullet, pytest); the same script builds `robotics-gazebo-harmonic` (Gazebo Harmonic Python bindings, pytest; no ROS).
+Images come from `robotics-dev-environments` (project-specific extras next to its two main environments): `scripts/build.sh ur5-benchmark gazebo-python` builds `robotics-ur5-bench` (Python 3.11, the pinned MuJoCo 3.17.0 / PyBullet 3.2.7 / pytest set of `requirements.lock`) and `robotics-gazebo-harmonic` (Gazebo Harmonic Python bindings, pytest; no ROS). For interactive MuJoCo/PyBullet work with ROS 2, use `robotics-humble`; benchmark results are produced with `robotics-ur5-bench` for reproducibility.
 
 MuJoCo and PyBullet:
 
